@@ -32,6 +32,11 @@ h1 { font-size: 20px; font-weight: 600; margin: 0; }
 .dot.revoked { background: #d93f3f; }
 .name { font-weight: 600; }
 .meta { color: var(--hint); font-size: 13px; }
+.card > .last, .card > .ops { grid-column: 2; }
+.ops { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ops button { padding: 6px 10px; font-size: 13px; }
+button.danger { background: #d93f3f; color: #ffffff; }
+.note { background: var(--card); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0; }
 button {
   border: 0;

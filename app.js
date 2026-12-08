@@ -1,5 +1,5 @@
 "use strict";
-// ADR 0011: the page only shows the bot's snapshot and sends one action with sendData.
+// ADR 0011, ADR 0013: the page only shows the bot's snapshot and sends one action with sendData.
 // Text goes in with textContent only, never as HTML.
 
 const tg = window.Telegram && window.Telegram.WebApp;
@@ -20,11 +20,37 @@ function readSnapshot() {
   }
 }
 
+// What the owner can ask for each state. The bot checks the state again, and approve
+// and revoke only ask: the owner confirms with a button in the chat (ADR 0013).
+const ACTIONS = {
+  authorized: [
+    ["status", "Status"],
+    ["uptime", "Uptime"],
+    ["netdiag", "Net diag"],
+    ["publicip", "Public IP"],
+    ["revoke", "Revoke"],
+  ],
+  pending: [
+    ["approve", "Approve"],
+    ["revoke", "Reject"],
+  ],
+};
+
+function time(ms) {
+  return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 function render(snap) {
   const list = $("devices");
   list.replaceChildren();
   $("asof").textContent = "As of " + new Date(snap.t).toLocaleString();
   $("empty").hidden = snap.d.length > 0;
+  const open = typeof snap.p === "number" && snap.p > Date.now();
+  $("pairing").hidden = !open;
+  if (open) {
+    $("pairing").textContent =
+      "A pairing code is open until " + time(snap.p) + ". Tap Copy code under it in the chat.";
+  }
   for (const d of snap.d) {
     const li = document.createElement("li");
     li.className = "card";
@@ -37,12 +63,33 @@ function render(snap) {
     meta.className = "meta";
     meta.textContent = [d.o, d.s, String(d.id).slice(0, 8)].join(" · ");
     li.append(dot, name, meta);
+    if (d.l && typeof d.l === "object") {
+      const last = document.createElement("span");
+      last.className = "meta last";
+      last.textContent = `Last: ${d.l.op} ${d.l.r} at ${time(d.l.t)} (output in the chat)`;
+      li.append(last);
+    }
+    const ops = ACTIONS[d.s] || [];
+    if (ops.length) {
+      const row = document.createElement("div");
+      row.className = "ops";
+      for (const [op, label] of ops) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = label;
+        if (op === "revoke") b.className = "danger";
+        b.addEventListener("click", () => send(op, String(d.id)));
+        row.append(b);
+      }
+      li.append(row);
+    }
     list.append(li);
   }
 }
 
-function send(op) {
-  const data = JSON.stringify({ v: 1, op });
+// sendData closes the page; the bot answers in the chat.
+function send(op, dev) {
+  const data = JSON.stringify(dev ? { v: 1, op, dev } : { v: 1, op });
   if (tg && tg.sendData) tg.sendData(data);
 }
 
