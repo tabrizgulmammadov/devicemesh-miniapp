@@ -20,14 +20,16 @@ function readSnapshot() {
   }
 }
 
-// What the owner can ask for each state. The bot checks the state again, and approve
-// and revoke only ask: the owner confirms with a button in the chat (ADR 0013).
+// What the owner can ask for each state. The bot checks the state again. Approve, revoke,
+// restart and shutdown only ask: the owner confirms with a button in the chat (ADR 0013).
 const ACTIONS = {
   authorized: [
     ["status", "Status"],
     ["uptime", "Uptime"],
     ["netdiag", "Net diag"],
     ["publicip", "Public IP"],
+    ["restart", "Restart"],
+    ["shutdown", "Shut down"],
     ["revoke", "Revoke"],
   ],
   pending: [
@@ -35,6 +37,7 @@ const ACTIONS = {
     ["revoke", "Reject"],
   ],
 };
+const DANGER = new Set(["restart", "shutdown", "revoke"]);
 
 function time(ms) {
   return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -77,7 +80,7 @@ function render(snap) {
         const b = document.createElement("button");
         b.type = "button";
         b.textContent = label;
-        if (op === "revoke") b.className = "danger";
+        if (DANGER.has(op)) b.className = "danger";
         b.addEventListener("click", () => send(op, String(d.id)));
         row.append(b);
       }
