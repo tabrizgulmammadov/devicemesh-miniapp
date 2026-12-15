@@ -70,10 +70,13 @@ const WARN = {
   rotatekey: (d) =>
     `Give ${d.a} a new device key? It must be online now. ` +
     "Its Device ID and history stay; its fingerprint changes.",
+  update: (d) =>
+    `Update ${d.a} to ${d.u}? It must be online now. ` +
+    "It downloads the signed release, checks it and installs it; the agent restarts.",
 };
 const STATE = { authorized: "Active", pending: "Pending", revoked: "Revoked" };
 const OS = { windows: ["Windows", "i-windows"], linux: ["Linux", "i-linux"], macos: ["macOS", "i-apple"] };
-const OP_NAME = { status: "Status", uptime: "Uptime", netdiag: "Network", publicip: "Public IP", restart: "Restart", shutdown: "Shut down", rotatekey: "New key" };
+const OP_NAME = { status: "Status", uptime: "Uptime", netdiag: "Network", publicip: "Public IP", restart: "Restart", shutdown: "Shut down", rotatekey: "New key", update: "Update" };
 const RESULT = { ok: "done", failed: "failed", rejected: "refused", unreachable: "not reached" };
 
 let snap = null;
@@ -156,8 +159,11 @@ function renderPairing() {
   $("pairing").hidden = !open;
   if (open) {
     const left = Math.max(1, Math.round((until - Date.now()) / 60000));
+    // When the bot last read its mailbox: a new device shows below as pending after the next read.
+    const read = typeof snap.m === "number" ? ` Mailbox last read at ${clock(snap.m)}; it is read about every 2 minutes.` : "";
     $("pairing-text").textContent =
-      `It works until ${clock(until)} (${left} min left). Copy it from the chat with the Copy code button.`;
+      `It works until ${clock(until)} (${left} min left). Copy it from the chat with the Copy code button, ` +
+      `then run devicemesh-pair on the device.${read} The device shows here as pending when its mail arrives.`;
   }
 }
 
@@ -195,7 +201,7 @@ function card(d) {
   const meta = el("span", "meta");
   const pill = el("span", "pill " + String(d.s), STATE[d.s] || String(d.s));
   const seen = typeof d.w === "number" ? " · seen " + ago(d.w) : "";
-  meta.append(pill, ` ${osOf(d)[0]}${seen}`);
+  meta.append(pill, ` ${osOf(d)[0]}${seen}${screenOf(d)}`);
   body.append(name, meta);
   const chev = icon("i-chevron");
   chev.classList.add("chev");
@@ -213,6 +219,14 @@ function card(d) {
     li.append(quick);
   }
   return li;
+}
+
+// The bot sends `x` ("screen" or "no screen") from the device's newest Hello; absent when not known.
+const SCREEN = { screen: "screen", "no screen": "no screen" };
+const screenWord = (d) =>
+  typeof d.x === "string" && Object.prototype.hasOwnProperty.call(SCREEN, d.x) ? SCREEN[d.x] : null;
+function screenOf(d) {
+  return screenWord(d) ? " · " + screenWord(d) : "";
 }
 
 function button(label, cls, ic, onClick) {
@@ -237,6 +251,7 @@ function openSheet(d) {
   fact(facts, "Device ID", String(d.id), true);
   if (typeof d.w === "number") fact(facts, "Last seen", `${ago(d.w)} (${new Date(d.w).toLocaleString()})`);
   if (d.s === "pending") fact(facts, "Fingerprint", String(d.f || "unknown"), true);
+  if (screenWord(d)) fact(facts, "Display", screenWord(d));
   if (d.l && typeof d.l === "object") {
     fact(facts, "Last action", `${OP_NAME[d.l.op] || d.l.op} ${RESULT[d.l.r] || d.l.r} at ${clock(d.l.t)}`);
   }
@@ -245,6 +260,10 @@ function openSheet(d) {
   ops.replaceChildren();
   if (d.s === "pending") ops.append(button("Approve", "op", "i-check", () => act("approve", d)));
   for (const [op, label, ic] of OPS[d.s] || []) ops.append(button(label, "op", ic, () => act(op, d)));
+  // The bot sends `u` only when a newer release is known (ADR 0024).
+  if (d.s === "authorized" && typeof d.u === "string") {
+    ops.append(button(`Update to ${d.u}`, "op", "i-download", () => act("update", d)));
+  }
   const danger = $("sheet-danger");
   danger.replaceChildren();
   for (const [op, label, ic] of DANGER[d.s] || []) danger.append(button(label, "btn danger", ic, () => act(op, d)));
@@ -276,15 +295,22 @@ function toast(text, kind) {
 }
 
 // Operations that dial the device. Their result comes later, so the page asks again.
-const DIALS = new Set(["status", "uptime", "netdiag", "publicip", "restart", "shutdown", "rotatekey"]);
+const DIALS = new Set(["status", "uptime", "netdiag", "publicip", "restart", "shutdown", "rotatekey", "update"]);
 
-async function post(op, dev) {
-  const action = JSON.stringify(dev ? { v: 2, op, dev } : { v: 2, op });
+// The action the bot reads: `dev` where the action needs it, `ver` only with update.
+function action(op, dev, ver) {
+  const a = { v: 2, op };
+  if (dev) a.dev = dev;
+  if (ver) a.ver = ver;
+  return JSON.stringify(a);
+}
+
+async function post(op, dev, ver) {
   const r = await fetch(API + "/v1", {
     method: "POST",
     // text/plain keeps this a simple request: no preflight.
     headers: { "Content-Type": "text/plain" },
-    body: JSON.stringify({ init_data: tg.initData, action }),
+    body: JSON.stringify({ init_data: tg.initData, action: action(op, dev, ver) }),
     cache: "no-store",
     credentials: "omit",
   });
@@ -331,13 +357,13 @@ function watchResult(dev, before) {
   }, 3000);
 }
 
-async function sendLive(op, dev) {
+async function sendLive(op, dev, ver) {
   if (busy) return;
   busy = true;
   document.body.classList.add("busy");
   const before = dev ? lastAt(dev) : 0;
   try {
-    const j = await post(op, dev);
+    const j = await post(op, dev, ver);
     closeSheet();
     if (op === "devices") {
       toast("List updated.", "ok");
@@ -359,8 +385,8 @@ async function sendLive(op, dev) {
 }
 
 // sendData closes the page; the bot answers in the chat. Live mode stays open.
-function send(op, dev) {
-  if (live) return sendLive(op, dev);
+function send(op, dev, ver) {
+  if (live) return sendLive(op, dev, ver);
   if (!canSend) {
     closeSheet();
     haptic("error");
@@ -369,19 +395,20 @@ function send(op, dev) {
     return;
   }
   haptic("success");
-  tg.sendData(JSON.stringify(dev ? { v: 2, op, dev } : { v: 2, op }));
+  tg.sendData(action(op, dev, ver));
 }
 
 // Cancel sends nothing. showConfirm needs Bot API 6.2; older clients get the browser dialog.
 function act(op, d) {
+  const go = () => send(op, String(d.id), op === "update" ? String(d.u) : undefined);
   const warn = WARN[op];
-  if (!warn) return send(op, String(d.id));
+  if (!warn) return go();
   if (op !== "approve") haptic("warning");
   const text = warn(d);
   if (at("6.2")) {
-    tg.showConfirm(text, (ok) => ok && send(op, String(d.id)));
+    tg.showConfirm(text, (ok) => ok && go());
   } else if (window.confirm(text)) {
-    send(op, String(d.id));
+    go();
   }
 }
 
