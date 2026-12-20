@@ -1,0 +1,736 @@
+/* DeviceMesh Mini App. Direction "Signal": calm neutral surfaces taken from the Telegram theme,
+   one accent, status that reads without color (shape + word), a dark console for the screen.
+   Telegram theme first, brand values as fallback (docs/BRANDING.md). No external fonts. */
+
+/* ---------- 1. Tokens ---------- */
+:root {
+  /* Telegram theme (set by telegram-web-app.js) with brand fallbacks, light. */
+  --dm-bg: var(--tg-theme-secondary-bg-color, #f2f4f7);
+  --dm-surface: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #ffffff));
+  --dm-text: var(--tg-theme-text-color, #0f172a);
+  --dm-hint: var(--tg-theme-hint-color, #64748b);
+  /* Brand fallback is teal-700, not the logo teal: white on #0d9488 is 3.7:1, on #0f766e 5.5:1. */
+  --dm-accent: var(--tg-theme-button-color, #0f766e);
+  --dm-on-accent: var(--tg-theme-button-text-color, #ffffff);
+  --dm-link: var(--tg-theme-accent-text-color, var(--tg-theme-link-color, #0f766e));
+  --dm-danger: var(--tg-theme-destructive-text-color, #c8251b);
+  --dm-line: var(--tg-theme-section-separator-color, rgb(15 23 42 / .1));
+
+  /* Derived. Telegram's hint color (#999 on white, 2.8:1) fails AA for small text, so
+     secondary text is the text color mixed into the surface: about 6:1 in both schemes. */
+  --dm-text-2: color-mix(in srgb, var(--dm-text) 64%, var(--dm-surface));
+  --dm-fill: color-mix(in srgb, var(--dm-text) 6%, transparent);
+  --dm-fill-strong: color-mix(in srgb, var(--dm-text) 11%, transparent);
+  --dm-accent-fill: color-mix(in srgb, var(--dm-accent) 13%, transparent);
+  --dm-danger-fill: color-mix(in srgb, var(--dm-danger) 11%, transparent);
+  /* Text on a tint, and text on an accent fill, must reach 4.5:1. Telegram's default blue
+     (#007aff) gives 3.4:1 on its own tint and 4.0:1 under white text, so the page uses
+     darker or lighter mixes for text-bearing fills (contrast table in SPEC.md). */
+  --dm-link-strong: color-mix(in srgb, var(--dm-link) 65%, var(--dm-text));
+  --dm-danger-strong: color-mix(in srgb, var(--dm-danger) 65%, var(--dm-text));
+  --dm-accent-strong: color-mix(in srgb, var(--dm-accent) 82%, #000);
+
+  /* Status. Fixed per scheme: Telegram has no status colors. AA on white and on #f2f4f7. */
+  --dm-ok: #11692f;
+  --dm-warn: #8a4d04;
+  --dm-bad: #b42318;
+  --dm-ok-fill: rgb(17 105 47 / .11);
+  --dm-warn-fill: rgb(138 77 4 / .12);
+  --dm-bad-fill: rgb(180 35 24 / .1);
+
+  /* Inverse surface for toasts. */
+  --dm-inverse: #1d2433;
+  --dm-on-inverse: #f3f5f8;
+  --dm-inverse-ok: #4ade80;
+  --dm-inverse-bad: #fca5a5;
+  --dm-scrim: rgb(9 12 20 / .48);
+  --dm-shadow: 0 1px 2px rgb(15 23 42 / .06), 0 1px 1px rgb(15 23 42 / .04);
+  --dm-shadow-up: 0 -8px 32px rgb(15 23 42 / .16);
+
+  /* Type: the system stack. Telegram itself uses it, and the CSP allows no font host. */
+  --dm-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --dm-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --fs-cap: 12px;   /* captions, counters, badges: the floor */
+  --fs-meta: 13px;  /* meta lines, hints */
+  --fs-body: 15px;  /* list rows, buttons, sheet text */
+  --fs-lead: 16px;  /* paragraphs on the launch page */
+  --fs-title: 17px; /* sheet titles, section heads */
+  --fs-h1: 22px;    /* page title */
+  --fs-hero: 28px;  /* launch page */
+
+  /* Space: 4 px grid. */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px;
+  --r-sm: 10px;  /* controls inside groups */
+  --r-md: 14px;  /* cards, groups, buttons */
+  --r-lg: 20px;  /* sheets, dialogs */
+  --tap: 44px;   /* the smallest touch target */
+
+  /* Motion. Exits are faster than entries. */
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --ease-in: cubic-bezier(.4, 0, 1, 1);
+  --t-press: 120ms;
+  --t-fade: 200ms;
+  --t-enter: 280ms;
+  --t-exit: 180ms;
+
+  /* Safe areas: device (Bot API 8.0) plus Telegram's own controls in fullscreen. */
+  --safe-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), calc(var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px)));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px));
+  --gutter: 16px;
+  --vh: var(--tg-viewport-height, 100vh);
+
+  color-scheme: light;
+}
+
+/* Dark. app.js sets data-scheme from Telegram's colorScheme, which can differ from the system
+   setting; outside Telegram the media query decides. Keep the two blocks the same. */
+:root[data-scheme="dark"] {
+  --dm-bg: var(--tg-theme-secondary-bg-color, #0b1220);
+  --dm-surface: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #141d2f));
+  --dm-text: var(--tg-theme-text-color, #e6edf6);
+  --dm-hint: var(--tg-theme-hint-color, #8a97ab);
+  --dm-accent: var(--tg-theme-button-color, #2dd4bf);
+  --dm-on-accent: var(--tg-theme-button-text-color, #042f2e);
+  --dm-link: var(--tg-theme-accent-text-color, var(--tg-theme-link-color, #5eead4));
+  --dm-danger: var(--tg-theme-destructive-text-color, #f87171);
+  --dm-line: var(--tg-theme-section-separator-color, rgb(255 255 255 / .1));
+  --dm-text-2: color-mix(in srgb, var(--dm-text) 68%, var(--dm-surface));
+  --dm-fill: color-mix(in srgb, var(--dm-text) 8%, transparent);
+  --dm-fill-strong: color-mix(in srgb, var(--dm-text) 14%, transparent);
+  --dm-accent-fill: color-mix(in srgb, var(--dm-accent) 18%, transparent);
+  --dm-danger-fill: color-mix(in srgb, var(--dm-danger) 16%, transparent);
+  --dm-link-strong: color-mix(in srgb, var(--dm-link) 65%, var(--dm-text));
+  --dm-danger-strong: color-mix(in srgb, var(--dm-danger) 65%, var(--dm-text));
+  --dm-ok: #4ade80;
+  --dm-warn: #fbbf24;
+  --dm-bad: #fca5a5;
+  --dm-ok-fill: rgb(74 222 128 / .14);
+  --dm-warn-fill: rgb(251 191 36 / .14);
+  --dm-bad-fill: rgb(252 165 165 / .14);
+  --dm-inverse: #e8edf3;
+  --dm-on-inverse: #111827;
+  --dm-inverse-ok: #157f3c;
+  --dm-inverse-bad: #b42318;
+  --dm-scrim: rgb(0 0 0 / .6);
+  --dm-shadow: none;
+  --dm-shadow-up: 0 -8px 32px rgb(0 0 0 / .5);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-scheme]) {
+    --dm-bg: var(--tg-theme-secondary-bg-color, #0b1220);
+    --dm-surface: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #141d2f));
+    --dm-text: var(--tg-theme-text-color, #e6edf6);
+    --dm-hint: var(--tg-theme-hint-color, #8a97ab);
+    --dm-accent: var(--tg-theme-button-color, #2dd4bf);
+    --dm-on-accent: var(--tg-theme-button-text-color, #042f2e);
+    --dm-link: var(--tg-theme-accent-text-color, var(--tg-theme-link-color, #5eead4));
+    --dm-danger: var(--tg-theme-destructive-text-color, #f87171);
+    --dm-line: var(--tg-theme-section-separator-color, rgb(255 255 255 / .1));
+    --dm-text-2: color-mix(in srgb, var(--dm-text) 68%, var(--dm-surface));
+    --dm-fill: color-mix(in srgb, var(--dm-text) 8%, transparent);
+    --dm-fill-strong: color-mix(in srgb, var(--dm-text) 14%, transparent);
+    --dm-accent-fill: color-mix(in srgb, var(--dm-accent) 18%, transparent);
+    --dm-danger-fill: color-mix(in srgb, var(--dm-danger) 16%, transparent);
+    --dm-link-strong: color-mix(in srgb, var(--dm-link) 65%, var(--dm-text));
+    --dm-danger-strong: color-mix(in srgb, var(--dm-danger) 65%, var(--dm-text));
+    --dm-ok: #4ade80;
+    --dm-warn: #fbbf24;
+    --dm-bad: #fca5a5;
+    --dm-ok-fill: rgb(74 222 128 / .14);
+    --dm-warn-fill: rgb(251 191 36 / .14);
+    --dm-bad-fill: rgb(252 165 165 / .14);
+    --dm-inverse: #e8edf3;
+    --dm-on-inverse: #111827;
+    --dm-inverse-ok: #157f3c;
+    --dm-inverse-bad: #b42318;
+    --dm-scrim: rgb(0 0 0 / .6);
+    --dm-shadow: none;
+    --dm-shadow-up: 0 -8px 32px rgb(0 0 0 / .5);
+    color-scheme: dark;
+  }
+}
+
+/* ---------- 2. Base ---------- */
+* { box-sizing: border-box; }
+/* The hidden attribute wins over every display rule below. */
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; background: var(--dm-bg); }
+body {
+  margin: 0;
+  min-height: var(--vh);
+  padding: calc(var(--safe-top) + var(--s3)) calc(var(--safe-right) + var(--gutter)) calc(var(--safe-bottom) + 96px) calc(var(--safe-left) + var(--gutter));
+  font: var(--fs-body)/1.45 var(--dm-font);
+  background: var(--dm-bg);
+  color: var(--dm-text);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+body.native-buttons { padding-bottom: calc(var(--safe-bottom) + var(--s6)); }
+body.locked { overflow: hidden; }
+h1, h2, h3 { margin: 0; line-height: 1.25; }
+h1 { font-size: var(--fs-h1); font-weight: 700; letter-spacing: -.015em; }
+h2 { font-size: var(--fs-body); font-weight: 600; }
+h3 { font-size: var(--fs-meta); font-weight: 600; }
+p { margin: 0; }
+b { font-weight: 600; }
+button, select, input { font: inherit; }
+button { cursor: pointer; }
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.ic {
+  width: 20px; height: 20px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+}
+.sub, .hint { color: var(--dm-text-2); font-size: var(--fs-meta); line-height: 1.45; }
+.mono { font-family: var(--dm-mono); font-size: var(--fs-meta); letter-spacing: 0; }
+.eyebrow { font-size: var(--fs-cap); font-weight: 600; color: var(--dm-text-2); letter-spacing: .02em; }
+:focus-visible { outline: 2px solid var(--dm-accent); outline-offset: 2px; border-radius: 4px; }
+
+/* ---------- 3. Header ---------- */
+.top { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 48px; margin-bottom: var(--s4); }
+/* Narrow phones: the freshness chip goes under the title instead of squeezing it. */
+@media (max-width: 359px) {
+  .top { flex-direction: column; align-items: flex-start; gap: var(--s2); }
+}
+.brand { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+.brand img { border-radius: 9px; flex: none; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  min-height: 28px; padding: 4px 10px; border-radius: 999px;
+  background: var(--dm-surface); color: var(--dm-text-2); box-shadow: var(--dm-shadow);
+  font-size: var(--fs-cap); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--dm-hint); }
+.chip.fresh::before { background: var(--dm-ok); }
+.chip.old { color: var(--dm-warn); }
+.chip.old::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--dm-warn); }
+.chip.loading::before { background: var(--dm-accent); animation: blink 1.2s var(--ease-out) infinite; }
+
+/* ---------- 4. Banners ---------- */
+.banner {
+  display: flex; gap: var(--s3); align-items: flex-start;
+  padding: var(--s3) var(--s4) var(--s3) var(--s3); margin-bottom: var(--s3); border-radius: var(--r-md);
+  background: var(--dm-surface); box-shadow: var(--dm-shadow);
+}
+.banner > div { display: grid; gap: var(--s1); min-width: 0; padding-top: 2px; }
+.banner .btn { justify-self: start; margin-top: var(--s2); }
+.banner-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--dm-accent-fill); color: var(--dm-link); }
+.banner.accent { background: var(--dm-surface); }
+
+/* ---------- 5. Filter (segmented control with counts) ---------- */
+.stats {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px;
+  margin-bottom: var(--s3); padding: 3px; border-radius: 12px; background: var(--dm-fill);
+}
+.stat {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0;
+  min-height: var(--tap); padding: 0 var(--s1); border: 0; border-radius: 9px;
+  background: transparent; color: var(--dm-text-2); font-size: var(--fs-meta); font-weight: 600;
+  transition: background-color var(--t-fade) var(--ease-out), color var(--t-fade) var(--ease-out);
+}
+.stat .l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stat .n {
+  min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--dm-fill);
+  font-size: var(--fs-cap); font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums;
+}
+.stat[aria-pressed="true"] { background: var(--dm-surface); color: var(--dm-text); box-shadow: 0 1px 3px rgb(15 23 42 / .12); }
+/* app.js sets data-count; a pending device waits for the owner, so its count stands out. */
+.stat.wait:not([data-count="0"]) .n { background: var(--dm-warn-fill); color: var(--dm-warn); }
+/* Below 400 px a label and its count do not fit side by side ("Pending 12" needs about 90 px
+   per segment): the count goes under the label, still in its pill. */
+@media (max-width: 399px) {
+  .stat { flex-direction: column; gap: 2px; min-height: 52px; padding: 4px 2px; }
+}
+
+/* ---------- 6. Device list ---------- */
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.card { position: relative; border-radius: var(--r-md); background: var(--dm-surface); box-shadow: var(--dm-shadow); overflow: hidden; }
+.card.pending { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--dm-warn) 45%, transparent); }
+.card.revoked .name { color: var(--dm-text-2); }
+.card-main {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) 18px; align-items: center; column-gap: var(--s3); row-gap: 2px;
+  width: 100%; min-height: 68px; padding: var(--s3) var(--s3) var(--s3) var(--s3); border: 0;
+  background: transparent; color: var(--dm-text); text-align: left;
+  transition: background-color var(--t-press) var(--ease-out);
+}
+.card-main:active { background: var(--dm-fill); }
+.card .body { display: grid; gap: 2px; min-width: 0; }
+.card .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .meta { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--dm-text-2); font-size: var(--fs-meta); white-space: nowrap; overflow: hidden; }
+.card .meta .rest { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.card .meta .stale { color: var(--dm-warn); }
+.card-main > .chev { color: var(--dm-hint); width: 18px; height: 18px; }
+.card .last { grid-column: 2 / 4; display: flex; align-items: center; gap: 6px; font-size: var(--fs-cap); color: var(--dm-text-2); font-variant-numeric: tabular-nums; }
+.card .last .ic { width: 14px; height: 14px; stroke-width: 2.2; }
+.card .last .r-ok { color: var(--dm-ok); }
+.card .last .r-bad { color: var(--dm-bad); }
+.card .quick { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); padding: 0 var(--s3) var(--s3) calc(40px + var(--s3) * 2); }
+.card .quick .btn { min-height: var(--tap); min-width: 0; padding-left: var(--s2); padding-right: var(--s2); font-size: 14px; }
+/* Narrow phones: the quick buttons take the card's full width, or "Approve" does not fit. */
+@media (max-width: 359px) {
+  .card .quick { padding-left: var(--s3); }
+}
+
+/* System tile: the OS glyph. State is in the badge, not in the tile's color. */
+.os {
+  display: grid; place-items: center; flex: none;
+  width: 40px; height: 40px; border-radius: 11px;
+  background: var(--dm-accent-fill); color: var(--dm-link);
+}
+.os .ic { width: 22px; height: 22px; }
+.os.revoked, .os.unknown { background: var(--dm-fill); color: var(--dm-text-2); }
+.os.pending { background: var(--dm-warn-fill); color: var(--dm-warn); }
+
+/* Status badge: shape + word + color, so it never depends on color alone. */
+.pill {
+  display: inline-flex; align-items: center; gap: 5px; flex: none;
+  padding: 1px 8px 1px 6px; border-radius: 999px;
+  font-size: var(--fs-cap); font-weight: 600; line-height: 18px;
+}
+.pill::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; }
+.pill.authorized { color: var(--dm-ok); background: var(--dm-ok-fill); }
+.pill.authorized::before { background: currentColor; }                         /* filled dot */
+.pill.pending { color: var(--dm-warn); background: var(--dm-warn-fill); }
+.pill.pending::before { box-shadow: inset 0 0 0 1.5px currentColor; }          /* ring */
+.pill.revoked { color: var(--dm-bad); background: var(--dm-bad-fill); }
+.pill.revoked::before { height: 2px; border-radius: 1px; background: currentColor; } /* dash */
+
+/* Loading: three placeholder rows (app.js shows #skeleton while body.loading). */
+body.loading #empty, body.loading #stats { display: none; }
+.skeleton .card { display: flex; align-items: center; gap: var(--s3); min-height: 68px; padding: var(--s3); }
+.sk { display: block; border-radius: 6px; background: var(--dm-fill-strong); animation: pulse 1.4s ease-in-out infinite; }
+.sk-tile { width: 40px; height: 40px; border-radius: 11px; flex: none; }
+.sk-lines { display: grid; gap: var(--s2); flex: 1; }
+.sk-line { height: 10px; }
+.w30 { width: 30%; } .w40 { width: 40%; } .w50 { width: 50%; } .w60 { width: 60%; } .w70 { width: 70%; }
+
+/* Empty and error panels. */
+.empty, .state-panel { display: grid; justify-items: center; gap: var(--s2); padding: var(--s8) var(--s5); text-align: center; }
+.empty p, .state-panel p { max-width: 34ch; color: var(--dm-text-2); }
+.empty h2, .state-panel h2 { font-size: var(--fs-title); margin-top: var(--s2); }
+.empty .btn, .state-panel .btn { margin-top: var(--s3); }
+.mesh-art { width: 72px; height: 72px; fill: none; stroke: var(--dm-link); stroke-width: 1.6; stroke-linejoin: round; opacity: .9; }
+.state-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--dm-fill); color: var(--dm-text-2); }
+.state-icon .ic { width: 26px; height: 26px; }
+.state-icon.bad { background: var(--dm-bad-fill); color: var(--dm-bad); }
+
+/* ---------- 7. Buttons ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
+  min-height: var(--tap); padding: 10px var(--s4); border: 0; border-radius: 12px;
+  font-size: var(--fs-body); font-weight: 600; line-height: 1.2; text-align: center;
+  transition: transform var(--t-press) var(--ease-out), opacity var(--t-press), background-color var(--t-fade);
+}
+.btn:active { transform: scale(.97); }
+.btn.primary { background: var(--dm-accent-strong); color: var(--dm-on-accent); }
+.btn.tonal { background: var(--dm-accent-fill); color: var(--dm-link-strong); }
+.btn.neutral { background: var(--dm-fill); color: var(--dm-text); }
+.btn.danger { background: var(--dm-danger-fill); color: var(--dm-danger-strong); }
+.btn.small { min-height: 36px; padding: 6px 12px; font-size: 14px; }
+/* A 36 px button keeps a 44 px hit area. */
+.btn.small { position: relative; }
+.btn.small::after { content: ""; position: absolute; inset: -4px; }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.icon-btn {
+  display: grid; place-items: center; flex: none; width: var(--tap); height: var(--tap); border: 0; border-radius: 50%;
+  background: var(--dm-fill); color: var(--dm-text);
+}
+.icon-btn .ic { width: 18px; height: 18px; }
+
+/* ---------- 8. Bottom bar (before Bot API 7.10 and outside Telegram) ---------- */
+.bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 3;
+  display: grid; grid-template-columns: 1fr 1.6fr; gap: var(--s2);
+  padding: var(--s3) calc(var(--safe-right) + var(--gutter)) calc(var(--safe-bottom) + var(--s3)) calc(var(--safe-left) + var(--gutter));
+  background: color-mix(in srgb, var(--dm-bg) 86%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
+  border-top: 1px solid var(--dm-line);
+}
+
+/* ---------- 9. Sheets (bottom sheet on a phone, dialog on a wide window) ---------- */
+.scrim { position: fixed; inset: 0; z-index: 4; background: var(--dm-scrim); animation: fade var(--t-fade) var(--ease-out); }
+.sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+  max-height: calc(var(--vh) - var(--safe-top) - 24px); overflow-y: auto; overscroll-behavior: contain;
+  padding: var(--s2) calc(var(--safe-right) + var(--gutter)) calc(var(--safe-bottom) + var(--s4)) calc(var(--safe-left) + var(--gutter));
+  border-radius: var(--r-lg) var(--r-lg) 0 0; background: var(--dm-surface); box-shadow: var(--dm-shadow-up);
+  animation: sheet-in var(--t-enter) var(--ease-out);
+}
+.grip { width: 36px; height: 5px; margin: 0 auto var(--s3); border-radius: 3px; background: var(--dm-fill-strong); }
+.sheet-head { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s4); }
+.sheet-head .os { width: 48px; height: 48px; border-radius: 13px; }
+.sheet-head .os .ic { width: 26px; height: 26px; }
+.sheet-head .grow { flex: 1; min-width: 0; }
+.sheet-head h2 { font-size: var(--fs-title); font-weight: 650; overflow-wrap: anywhere; }
+.sheet-head .sub { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.group-title { margin: var(--s5) 0 var(--s2); color: var(--dm-text-2); font-size: var(--fs-meta); font-weight: 600; }
+
+/* Facts: one inset well. */
+.facts {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0;
+  margin: 0; border-radius: 12px; background: var(--dm-fill); font-size: 14px; overflow: hidden;
+}
+.facts dt, .facts dd { padding: 10px 14px; border-top: 1px solid var(--dm-line); }
+.facts dt { color: var(--dm-text-2); padding-right: var(--s2); }
+.facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.facts dt:first-of-type, .facts dt:first-of-type + dd { border-top: 0; }
+/* The fingerprint of a pending device: the one value the owner must compare. */
+.facts dd.fingerprint { font-family: var(--dm-mono); font-size: 15px; font-weight: 600; letter-spacing: .04em; color: var(--dm-warn); }
+
+/* Operations. */
+.ops { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+.ops-group:has(> .ops:empty) { display: none; }
+.op {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 52px; padding: 10px var(--s3); border: 0; border-radius: 12px;
+  background: var(--dm-fill); color: var(--dm-text); font-size: var(--fs-body); font-weight: 500; text-align: left;
+  transition: transform var(--t-press) var(--ease-out), background-color var(--t-press);
+}
+.op .ic { color: var(--dm-link); }
+.op:active { transform: scale(.97); background: var(--dm-fill-strong); }
+/* Approve on a pending device, and the update offer: the one highlighted operation. */
+.op.op-primary { grid-column: 1 / -1; justify-content: center; background: var(--dm-accent-strong); color: var(--dm-on-accent); font-weight: 600; }
+.op.op-primary .ic { color: currentColor; }
+.op.op-update { grid-column: 1 / -1; background: var(--dm-accent-fill); color: var(--dm-link-strong); font-weight: 600; }
+.op.op-update::after { content: "New"; margin-left: auto; padding: 1px 8px; border-radius: 999px; background: var(--dm-accent-strong); color: var(--dm-on-accent); font-size: var(--fs-cap); font-weight: 700; }
+/* Remote desktop: the two large tiles. */
+.desk-ops .op { flex-direction: column; align-items: flex-start; justify-content: space-between; min-height: 84px; padding: var(--s3) 14px; font-weight: 600; }
+.desk-ops .op .ic { width: 24px; height: 24px; }
+.desk-ops .op:first-child { background: var(--dm-accent-strong); color: var(--dm-on-accent); }
+.desk-ops .op:first-child .ic { color: currentColor; }
+.desk-ops .op:nth-child(3) { grid-column: 1 / -1; flex-direction: row; align-items: center; min-height: 48px; }
+
+.danger-zone { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+.danger-zone .btn { justify-content: flex-start; min-height: 48px; font-weight: 500; }
+.danger-zone:empty, .ops:empty { display: none; }
+.sheet .hint { margin-top: var(--s5); text-align: center; }
+
+/* Remote desktop part. */
+.desk { display: grid; gap: var(--s2); }
+.desk .group-title { margin-bottom: 0; }
+.desk-note { font-size: var(--fs-meta); line-height: 1.5; color: var(--dm-text); padding: 10px var(--s3); border-radius: 12px; background: var(--dm-warn-fill); }
+.desk-note b { color: var(--dm-text); }
+.desk-none { border-radius: 12px; padding: var(--s3) 14px; background: var(--dm-fill); font-size: 14px; line-height: 1.5; }
+.desk-none ol { margin: var(--s2) 0; padding-left: 20px; }
+.vpick { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--dm-text-2); }
+.vpick select, .vlist select {
+  flex: 1; min-height: var(--tap); padding: 0 var(--s3); border: 0; border-radius: 12px;
+  background: var(--dm-fill); color: var(--dm-text);
+}
+
+/* ---------- 10. Disclosures: viewers, diagnostics, device commands ---------- */
+.more { display: grid; gap: var(--s2); margin-top: var(--s6); }
+details > summary { list-style: none; }
+details > summary::-webkit-details-marker { display: none; }
+.diag { border-radius: var(--r-md); background: var(--dm-surface); box-shadow: var(--dm-shadow); font-size: 14px; color: var(--dm-text-2); }
+.diag > summary, .cmds > summary {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s2);
+  min-height: 48px; padding: 0 var(--s4); cursor: pointer; color: var(--dm-text); font-weight: 500;
+}
+.diag > summary::after, .cmds > summary::after {
+  content: ""; width: 8px; height: 8px; margin-right: 4px; flex: none;
+  border-right: 1.75px solid var(--dm-hint); border-bottom: 1.75px solid var(--dm-hint);
+  transform: rotate(45deg) translate(-2px, -2px); transition: transform var(--t-fade) var(--ease-out);
+}
+details[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+.diag > :not(summary) { margin: 0 var(--s4) var(--s4); }
+.diag dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: var(--fs-cap); }
+.diag dd { margin: 0; word-break: break-all; color: var(--dm-text); font-family: var(--dm-mono); }
+.vlist { list-style: none; padding: 0; display: grid; gap: var(--s2); }
+.vlist li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.vlist li .mono { color: var(--dm-text); }
+.vlist li .btn { margin-left: auto; }
+.cmds { margin-top: var(--s1); border-radius: 12px; background: var(--dm-fill); }
+.cmds > summary { color: var(--dm-link-strong); padding: 0 14px; }
+.cmds > :not(summary) { margin-left: 14px; margin-right: 14px; }
+.cmds > :last-child { margin-bottom: 14px; }
+
+/* ---------- 11. Pair a device ---------- */
+.os-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); margin: 0 0 var(--s4); }
+.os-tile {
+  display: grid; justify-items: center; align-content: center; gap: 6px;
+  min-height: 76px; padding: var(--s3) 6px; border: 0; border-radius: var(--r-md);
+  background: var(--dm-fill); color: var(--dm-text); font-size: 14px; font-weight: 600;
+  box-shadow: inset 0 0 0 2px transparent;
+  transition: box-shadow var(--t-fade) var(--ease-out), background-color var(--t-fade);
+}
+.os-tile .ic { width: 26px; height: 26px; color: var(--dm-text-2); }
+.os-tile[aria-checked="true"] { background: var(--dm-accent-fill); box-shadow: inset 0 0 0 2px var(--dm-accent); }
+.os-tile[aria-checked="true"] .ic { color: var(--dm-link); }
+.guide-none { text-align: center; padding: var(--s4) 0; }
+/* Steps: numbered, joined by a line. */
+.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; gap: 0; font-size: var(--fs-body); line-height: 1.5; }
+.steps > li { position: relative; counter-increment: step; padding: 0 0 var(--s5) 40px; min-width: 0; }
+.steps > li::before {
+  content: counter(step); position: absolute; left: 0; top: 0;
+  display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--dm-accent-fill); color: var(--dm-link-strong); font-size: var(--fs-meta); font-weight: 700;
+}
+.steps > li::after { content: ""; position: absolute; left: 12.5px; top: 30px; bottom: 4px; width: 1.5px; background: var(--dm-line); }
+.steps > li:last-child::after { display: none; }
+.steps > li:last-child { padding-bottom: 0; }
+.steps p { margin: 2px 0 var(--s2); }
+.steps .btn { min-height: var(--tap); }
+.guide-go {
+  position: sticky; bottom: 0; display: grid; gap: 6px;
+  margin-top: var(--s5); padding-top: var(--s3);
+  background: var(--dm-surface); border-top: 1px solid var(--dm-line); text-align: center;
+  /* Covers the sheet's bottom padding, so steps do not show below the button while scrolling. */
+  box-shadow: 0 calc(var(--safe-bottom) + var(--s4)) 0 var(--dm-surface);
+}
+
+/* A command: one line that scrolls, with Copy beside it. */
+.cmd { display: grid; gap: 4px; margin: var(--s2) 0; min-width: 0; }
+.cmd-label { font-size: var(--fs-meta); color: var(--dm-text-2); }
+.cmd-row { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
+.cmd-row code {
+  flex: 1; min-width: 0; overflow-x: auto; white-space: pre; padding: 12px; border-radius: 10px;
+  background: var(--dm-bg); color: var(--dm-text); box-shadow: inset 0 0 0 1px var(--dm-line);
+  user-select: all; -webkit-user-select: all; scrollbar-width: thin;
+}
+.cmd-copy { min-height: var(--tap); padding: 8px 12px; flex: none; font-size: 14px; }
+
+/* ---------- 12. Toast ---------- */
+.toast {
+  position: fixed; z-index: 30; left: 0; right: 0; margin: 0 auto;
+  bottom: calc(var(--safe-bottom) + 84px); width: min(480px, calc(100% - 2 * var(--gutter)));
+  display: flex; gap: 10px; align-items: flex-start;
+  padding: 12px 14px; border-radius: var(--r-md);
+  background: var(--dm-inverse); color: var(--dm-on-inverse);
+  box-shadow: 0 10px 30px rgb(0 0 0 / .25);
+  font-size: 14px; line-height: 1.45; white-space: pre-line;
+  animation: toast-in var(--t-fade) var(--ease-out);
+}
+/* The icon is a CSS mask (img-src allows data:); text stays plain textContent. */
+.toast::before {
+  content: ""; flex: none; width: 18px; height: 18px; margin-top: 1px; background: currentColor;
+  -webkit-mask: var(--toast-icon) center / contain no-repeat; mask: var(--toast-icon) center / contain no-repeat;
+  --toast-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5M12 8h.01'/%3E%3C/svg%3E");
+}
+.toast.ok::before { background: var(--dm-inverse-ok); --toast-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E"); }
+.toast.error::before { background: var(--dm-inverse-bad); --toast-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 4.2 2.8 17.5A2 2 0 0 0 4.5 20.5h15a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z'/%3E%3Cpath d='M12 9.5v4.5M12 17h.01'/%3E%3C/svg%3E"); }
+body.native-buttons .toast { bottom: calc(var(--safe-bottom) + var(--s4)); }
+
+/* Busy: a request is out. */
+body.busy .btn, body.busy .op { opacity: .55; pointer-events: none; }
+
+/* ---------- 13. Modes ---------- */
+.hint-live { display: none; }
+body.live .hint-live { display: block; }
+body.live .hint-send { display: none; }
+/* A launch that cannot act (the chat list's Open, the bot profile, a link without live). */
+body.cannot-act #main > :not(#launch):not(.more), body.cannot-act #viewers, body.cannot-act #bar, body.cannot-act .top { display: none !important; }
+body.cannot-act .more { margin-top: var(--s8); }
+
+/* ---------- 14. Launch page ---------- */
+.hero { display: grid; justify-items: center; gap: var(--s3); padding: var(--s6) 0 var(--s3); text-align: center; }
+.hero-icon { width: 88px; height: 88px; border-radius: 22px; box-shadow: 0 12px 32px rgb(15 118 110 / .3); margin-bottom: var(--s2); }
+.hero h1 { font-size: var(--fs-hero); line-height: 1.15; max-width: 15ch; letter-spacing: -.02em; }
+.hero-lead { max-width: 34ch; color: var(--dm-text-2); font-size: var(--fs-lead); line-height: 1.5; }
+/* A drawing of the chat's keyboard button, so the owner knows what to look for. */
+.hero-demo {
+  display: grid; gap: var(--s2); width: 100%; max-width: 320px; margin-top: var(--s3); padding: var(--s3);
+  border-radius: var(--r-lg); background: var(--dm-surface); box-shadow: var(--dm-shadow), inset 0 0 0 1px var(--dm-line);
+}
+.demo-field { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 var(--s3); border-radius: 20px; background: var(--dm-fill); color: var(--dm-text-2); font-size: 14px; }
+.demo-field .ic { width: 18px; height: 18px; }
+.demo-key { display: flex; align-items: center; justify-content: center; gap: var(--s2); height: 44px; border-radius: 10px; background: var(--dm-fill-strong); color: var(--dm-text); font-weight: 600; box-shadow: 0 0 0 2px var(--dm-accent); }
+.demo-key .ic { color: var(--dm-link); }
+.hero-steps {
+  width: 100%; max-width: 420px; margin: var(--s2) 0 0; padding: var(--s4) var(--s4) var(--s4) 40px;
+  border-radius: var(--r-md); background: var(--dm-surface); box-shadow: var(--dm-shadow);
+  display: grid; gap: var(--s3); text-align: left; font-size: var(--fs-body); line-height: 1.5;
+}
+.hero-steps li::marker { color: var(--dm-link); font-weight: 700; }
+.hero-note {
+  display: flex; gap: var(--s3); align-items: flex-start; width: 100%; max-width: 420px; padding: var(--s3) var(--s4);
+  border-radius: var(--r-md); background: var(--dm-accent-fill); text-align: left; font-size: 14px; line-height: 1.5;
+}
+.hero-note .ic { color: var(--dm-link); margin-top: 1px; }
+.hero-actions { display: grid; gap: var(--s2); justify-items: center; width: 100%; max-width: 420px; margin-top: var(--s2); }
+.hero .wide { width: 100%; min-height: 50px; font-size: var(--fs-lead); }
+.hero-done { display: inline-flex; align-items: center; gap: var(--s2); color: var(--dm-ok); font-weight: 600; min-height: var(--tap); }
+
+/* ---------- 15. The device's screen: a dark console in every theme ---------- */
+.screen {
+  --c-bg: #0b0d10;
+  --c-panel: rgb(28 32 39 / .94);
+  --c-key: rgb(255 255 255 / .1);
+  --c-key-down: rgb(255 255 255 / .22);
+  --c-text: #f3f5f8;
+  --c-text-2: #a9b2c0;
+  --c-accent: var(--tg-theme-button-color, #2dd4bf);
+  --c-accent-strong: color-mix(in srgb, var(--c-accent) 82%, #000);
+  --c-on-accent: var(--tg-theme-button-text-color, #042f2e);
+  position: fixed; inset: 0; z-index: 40;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto;
+  background: var(--c-bg); color: var(--c-text);
+  padding: calc(var(--safe-top) + var(--s2)) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  animation: fade var(--t-fade) var(--ease-out);
+  color-scheme: dark;
+}
+body.screen-open { padding: 0; }
+body.screen-open .bar { display: none; }
+.screen-top { display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s3) var(--s2); }
+.screen-top .grow { flex: 1; min-width: 0; display: grid; gap: 2px; justify-items: start; }
+.screen-top h2 { max-width: 100%; font-size: var(--fs-body); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* "View only" or "Control": control is the state that acts on the device, so it is amber. */
+.screen-chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 6px; border-radius: 999px;
+  background: rgb(255 255 255 / .1); color: var(--c-text-2); font-size: var(--fs-cap); font-weight: 600; line-height: 18px;
+}
+.screen-meta { display: flex; align-items: center; gap: var(--s2); }
+/* Frames and bytes a second of the picture: a slow or stuck stream shows as a number. */
+.screen-rate { color: var(--c-text-2); font-size: var(--fs-cap); font-variant-numeric: tabular-nums; }
+.screen-chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.screen[data-mode="control"] .screen-chip { background: rgb(251 191 36 / .18); color: #fcd34d; }
+.btn.stop { min-height: 40px; padding: 8px 14px; background: rgb(239 68 68 / .2); color: #fecaca; }
+.btn.stop::after { content: ""; position: absolute; inset: -2px; }
+.btn.stop { position: relative; }
+.screen .btn { opacity: 1; pointer-events: auto; }
+.screen-stage { position: relative; min-height: 0; overflow: hidden; display: grid; place-items: center; }
+#screen-canvas {
+  display: block; width: 100%; height: 100%;
+  object-fit: contain; image-rendering: auto;
+  touch-action: none; -webkit-user-select: none; user-select: none;
+  transform-origin: 0 0; will-change: transform;
+}
+#screen-canvas.control { cursor: default; }
+#screen-canvas.pan { cursor: grab; }
+#screen-canvas.pan:active { cursor: grabbing; }
+.screen-cursor {
+  position: absolute; left: 0; top: 0; width: 16px; height: 22px; pointer-events: none;
+  fill: #fff; stroke: #000; stroke-width: 1.2; stroke-linejoin: round; overflow: visible;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / .5));
+}
+.screen-cursor[hidden] { display: none; }
+.screen-cursor.click { animation: cursor-click .35s ease-out; }
+.screen-over {
+  position: absolute; inset: 0; pointer-events: none;
+  display: grid; place-content: center; justify-items: center; gap: var(--s3); padding: var(--s6);
+}
+.screen-over > * { pointer-events: auto; }
+.screen-status {
+  display: flex; align-items: center; gap: 10px; max-width: 420px; margin: 0; padding: 12px 16px; border-radius: var(--r-md);
+  background: var(--c-panel); color: var(--c-text); font-size: 14px; line-height: 1.45; text-align: left;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+/* screen.js uses the kinds "wait" and "bad". */
+.screen-status.wait::before {
+  content: ""; flex: none; width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / .2); border-top-color: var(--c-accent);
+  animation: spin .9s linear infinite;
+}
+.screen-status.bad, .screen-status.error { color: #fecaca; }
+.screen-status.bad::before, .screen-status.error::before {
+  content: ""; flex: none; width: 18px; height: 18px; background: #f87171;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v6M12 16.5h.01'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v6M12 16.5h.01'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.screen-wait-note { max-width: 320px; color: var(--c-text-2); font-size: var(--fs-meta); text-align: center; line-height: 1.45; }
+/* Keys row (control mode). */
+.screen-keys {
+  display: flex; gap: 6px; overflow-x: auto; padding: var(--s2) var(--s3) 0;
+  scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+}
+.screen-keys::-webkit-scrollbar { display: none; }
+/* The fade says more keys are to the right; at the end of the row nothing is hidden. */
+.screen-keys.at-end { mask-image: none; -webkit-mask-image: none; }
+.key {
+  flex: 0 0 auto; display: grid; place-items: center;
+  min-width: var(--tap); min-height: var(--tap); padding: 0 12px; border: 0; border-radius: 10px;
+  background: var(--c-key); color: var(--c-text); font-size: 14px; font-weight: 600;
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / .35);
+  transition: background-color var(--t-press);
+}
+.key:active { background: var(--c-key-down); box-shadow: none; }
+.key.key-type { background: var(--c-accent-strong); color: var(--c-on-accent); }
+/* Dock: zoom, hand and the monitor picker, below the picture so it never covers it. */
+.screen-dock { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s2); padding: var(--s2) var(--s3) var(--s3); }
+.screen-zoom { flex: none; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: var(--r-md); background: var(--c-panel); }
+.screen-zoom .key { background: transparent; box-shadow: none; padding: 0; }
+.screen-zoom .key:active { background: var(--c-key); }
+.screen-zoom .zoom-level { min-width: 60px; font-size: var(--fs-meta); font-variant-numeric: tabular-nums; color: var(--c-text-2); }
+.screen-zoom .key:disabled { opacity: .35; cursor: default; }
+.screen-zoom .hand { margin-left: 4px; position: relative; }
+.screen-zoom .hand::before { content: ""; position: absolute; left: -3px; top: 10px; bottom: 10px; width: 1px; background: rgb(255 255 255 / .15); }
+.screen-zoom .hand[aria-pressed="true"] { background: var(--c-accent-strong); color: var(--c-on-accent); }
+.screen-zoom .key[hidden] { display: none; }
+.screen-monitor {
+  flex: 0 1 auto; min-width: 96px; max-width: 46vw; min-height: 50px; padding: 0 34px 0 14px; text-overflow: ellipsis; border: 0; border-radius: var(--r-md);
+  background: var(--c-panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a9b2c0' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E") right 10px center / 16px no-repeat;
+  color: var(--c-text); font-size: 14px; font-weight: 500; -webkit-appearance: none; appearance: none;
+}
+.screen-monitor option { color: #0f172a; background: #fff; }
+.screen-type { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }
+.screen :focus-visible { outline-color: var(--c-accent); }
+/* Notices in the screen: at the top, under the bar, in the console's colors. */
+body.screen-open .toast {
+  z-index: 50; top: calc(var(--safe-top) + 64px); bottom: auto;
+  background: rgb(28 32 39 / .96); color: #f3f5f8; box-shadow: 0 10px 30px rgb(0 0 0 / .5);
+}
+body.screen-open .toast.ok::before { background: #4ade80; }
+body.screen-open .toast.error::before { background: #fbbf24; }
+
+/* ---------- 16. Wide windows (Telegram Desktop, Web, tablets) ---------- */
+@media (min-width: 720px) {
+  :root { --gutter: 24px; }
+  body { max-width: 760px; margin: 0 auto; }
+  #devices { grid-template-columns: 1fr 1fr; }
+  .bar { left: 50%; right: auto; width: 760px; transform: translateX(-50%); border: 1px solid var(--dm-line); border-bottom: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; }
+  .sheet {
+    top: 50%; bottom: auto; left: 50%; right: auto; width: min(560px, calc(100% - 48px));
+    max-height: min(820px, calc(var(--vh) - 64px)); padding: var(--s5) var(--s6) var(--s6);
+    border-radius: var(--r-lg); transform: translate(-50%, -50%);
+    animation: dialog-in var(--t-enter) var(--ease-out);
+    box-shadow: 0 24px 64px rgb(0 0 0 / .28);
+  }
+  .grip { display: none; }
+  .guide-go { box-shadow: 0 var(--s6) 0 var(--dm-surface); }
+  .hero { padding-top: var(--s8); }
+  .screen-top { padding: 0 var(--s4) var(--s2); }
+}
+
+/* ---------- 17. Motion ---------- */
+@keyframes sheet-in { from { transform: translateY(100%); } }
+@keyframes dialog-in { from { opacity: 0; transform: translate(-50%, calc(-50% + 12px)) scale(.98); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 50% { opacity: .45; } }
+@keyframes blink { 50% { opacity: .3; } }
+@keyframes cursor-click { 40% { stroke: #2dd4bf; stroke-width: 3; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+  /* A spinner that cannot turn still has to say "working": a static ring. */
+  .screen-status.wait::before { border-top-color: rgb(255 255 255 / .2); border-color: var(--c-accent); opacity: .7; }
+}
+
+/* Live: the first list failed and there is no snapshot. */
+body.load-failed #empty, body.load-failed #stats { display: none; }
+
+/* ---------- 18. Older web views without color-mix() (before iOS 16.2, Chrome 111) ----------
+   Last in the file and with the dark blocks' selectors: a custom property set to color-mix()
+   is still "valid" there, so these must win over the token blocks by order and specificity. */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  :root, :root[data-scheme="dark"], :root:not([data-scheme]) {
+    --dm-text-2: var(--tg-theme-subtitle-text-color, #475569);
+    --dm-fill: rgb(100 116 139 / .1);
+    --dm-fill-strong: rgb(100 116 139 / .18);
+    --dm-accent-fill: rgb(15 118 110 / .13);
+    --dm-danger-fill: rgb(200 37 27 / .11);
+    --dm-link-strong: var(--dm-link);
+    --dm-danger-strong: var(--dm-danger);
+    --dm-accent-strong: var(--dm-accent);
+  }
+  :root[data-scheme="dark"] { --dm-text-2: var(--tg-theme-subtitle-text-color, #aab4c3); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-scheme]) { --dm-text-2: var(--tg-theme-subtitle-text-color, #aab4c3); }
+  }
+  .screen { --c-accent-strong: var(--c-accent); }
+  .card.pending { box-shadow: inset 0 0 0 1.5px var(--dm-warn); }
+  .bar { background: var(--dm-bg); }
+}
