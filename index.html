@@ -226,7 +226,7 @@
     <label id="sheet-viewer-row" class="vpick" hidden><span data-i18n="deskViewer">Viewer</span> <select id="sheet-viewer"></select></label>
     <div id="sheet-desk-ops" class="ops desk-ops"></div>
     <p id="sheet-desk-live" class="sub" hidden data-i18n="deskLive">The screen opens here. A notice shows on the device while you watch or control it.</p>
-    <p id="sheet-desk-mac" class="desk-note" hidden data-i18n-rich="deskMac"><b>Mac:</b> once, in System Settings &gt; Privacy &amp; Security, turn on <b>devicemesh-desktop</b> under Screen Recording and under Accessibility. If it is missing, add it with +: <b>/Library/Application Support/DeviceMesh/bin/devicemesh-desktop</b>. Without them the screen stays black and input does nothing.</p>
+    <p id="sheet-desk-mac" class="desk-note" hidden data-i18n-rich="deskMac"><b>Mac:</b> once, in System Settings &gt; Privacy &amp; Security, turn on <b>devicemesh-desktop</b> under Screen Recording and under Accessibility. If it is missing, press +, then Cmd+Shift+G, and open <b>/Library/Application Support/DeviceMesh/bin/devicemesh-desktop</b>. Without them the screen stays black and input does nothing.</p>
     <div id="sheet-desk-none" class="desk-none" hidden>
       <p data-i18n-rich="deskNone"><b>No viewer yet.</b> View screen and Control show here once you add the computer you connect from.</p>
       <ol>
@@ -271,8 +271,8 @@
   <p id="guide-none" class="sub guide-none" data-i18n="guideNone">Pick a system to see its steps.</p>
   <ol id="guide-steps" class="steps" hidden></ol>
   <div id="guide-go" class="guide-go" hidden>
-    <button id="guide-pair" class="btn primary" type="button"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg><span data-i18n="guideGo">Get a pairing code</span></button>
-    <p class="sub" data-i18n="guideNote">The code comes in the chat. It works once, for 10 minutes.</p>
+    <button id="guide-pair" class="btn primary" type="button"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg><span id="guide-pair-label" data-i18n="guideGo">Get a pairing code</span></button>
+    <p id="guide-note" class="sub" data-i18n="guideNote">The code comes in the chat. It works once, for 10 minutes.</p>
   </div>
 </section>
 
