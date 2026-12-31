@@ -40,6 +40,7 @@
   <symbol id="i-linux" viewBox="0 0 24 24"><path d="M12 3c-2.2 0-3.5 1.8-3.5 4.3 0 1.6-.6 2.8-1.6 4.2C5.6 13.3 5 15 5.5 17c-1 .4-1.5 1.2-1 2 .6 1 2.5.8 3.6 1.6 1 .7 2.4.6 2.9-.4h2c.5 1 1.9 1.1 2.9.4 1.1-.8 3-.6 3.6-1.6.5-.8 0-1.6-1-2 .5-2-.1-3.7-1.4-5.5-1-1.4-1.6-2.6-1.6-4.2C15.5 4.8 14.2 3 12 3Z"/><path d="M10.5 8h.01M13.5 8h.01M11 10.5h2"/></symbol>
   <symbol id="i-apple" viewBox="0 0 24 24"><path d="M16.5 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.2-2.8.8-3.5.8s-1.9-.8-3.1-.8C6.9 7.3 5 8.9 5 12c0 3.6 2.7 8.5 4.8 8.5 1 0 1.5-.7 2.7-.7s1.6.7 2.7.7c2 0 3.5-3.6 3.8-4.4-2.4-1-2.5-3.2-2.5-3.5ZM14.4 5.4c.6-.8 1-1.8.9-2.9-.9 0-2 .6-2.6 1.4-.6.7-1.1 1.7-.9 2.8 1 0 2-.5 2.6-1.3Z"/></symbol>
   <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M8.5 10s1.3-2.5 3.5-2.5 3.5 2.5 3.5 2.5-1.3 2.5-3.5 2.5-3.5-2.5-3.5-2.5Z"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
   <symbol id="i-pointer" viewBox="0 0 24 24"><path d="M5 3l14 7-6 2-2 6z"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
   <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></symbol>
@@ -51,6 +52,7 @@
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></symbol>
   <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9H4z"/><path d="M10 20v-5h4v5"/></symbol>
   <symbol id="i-mesh" viewBox="0 0 64 64"><path d="M32 8 11 20v24l21 12 21-12V20zM32 32V8M32 32 11 20M32 32 11 44M32 32v24M32 32l21 12M32 32l21-12"/><circle cx="32" cy="8" r="3.5"/><circle cx="11" cy="20" r="3.5"/><circle cx="11" cy="44" r="3.5"/><circle cx="32" cy="56" r="3.5"/><circle cx="53" cy="44" r="3.5"/><circle cx="53" cy="20" r="3.5"/><circle cx="32" cy="32" r="5.5"/></symbol>
 </svg>
@@ -253,9 +255,12 @@
   </div>
   <div id="panel-files" class="tab-panel" role="tabpanel" aria-labelledby="tab-files" data-panel="files">
     <div id="sheet-file-ops" class="ops"></div>
+    <!-- The folders an agent from 1.9.0 lists: one tap lists that folder here and in the chat. -->
+    <div id="sheet-folders" class="folders" role="group" aria-label="Folders" data-i18n-aria="foldersLabel" hidden></div>
     <div id="sheet-files" class="files" hidden>
-      <h3 class="group-title" data-i18n="filesHead">Downloads on this device</h3>
+      <h3 id="sheet-files-head" class="group-title">Downloads on this device</h3>
       <ul id="sheet-files-list" class="file-list"></ul>
+      <div id="sheet-files-pages" class="file-pages" hidden></div>
     </div>
     <!-- Where each file button sends the file: a small path from one place to the other. -->
     <details id="sheet-fhelp" class="fhelp" hidden>
@@ -310,7 +315,28 @@
     <div id="sheet-ops" class="ops"></div>
   </div>
   <div id="panel-power" class="tab-panel" role="tabpanel" aria-labelledby="tab-power" data-panel="power">
+    <!-- Wake-on-LAN (`/wake`): a device not heard from lately, whose network card the bot knows. -->
+    <div id="sheet-wake" class="actions-zone" hidden></div>
+    <!-- Ready actions from the device's own config.toml (`/action`): each asks first. -->
+    <div id="sheet-actions" class="actions-zone"></div>
     <div id="sheet-danger" class="danger-zone"></div>
+    <!-- Scheduled commands (`/schedule`), read-only: the chat adds and removes them. -->
+    <div id="sheet-plans" class="plans" hidden>
+      <h3 class="group-title" data-i18n="plansHead">Schedules</h3>
+      <ul id="sheet-plans-list" class="plan-list"></ul>
+      <p class="sub" data-i18n="plansHint">/schedule in the chat adds and removes schedules.</p>
+    </div>
+    <!-- Rename and Group from More: a field in the page (no browser prompt). The bot checks the
+         text again. -->
+    <form id="sheet-edit" class="edit" hidden>
+      <label id="sheet-edit-label" for="sheet-edit-input"></label>
+      <input id="sheet-edit-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <p id="sheet-edit-hint" class="sub"></p>
+      <div class="edit-ops">
+        <button id="sheet-edit-cancel" class="btn neutral" type="button" data-i18n="editCancel">Cancel</button>
+        <button id="sheet-edit-save" class="btn primary" type="submit" data-i18n="editSave">Save</button>
+      </div>
+    </form>
   </div>
   <input id="file-pick" type="file" multiple hidden>
   <p class="hint hint-send" data-i18n="hintSend">The answer comes as a message in the chat. The page closes after each action.</p>
@@ -362,6 +388,8 @@
   </div>
   <div id="screen-keys" class="screen-keys" hidden>
     <button id="screen-kbd" class="key key-type" type="button" aria-label="Type" data-i18n-aria="keyType"><svg class="ic" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+    <button id="screen-paste" class="key" type="button" data-i18n="pasteText" hidden>Paste text</button>
+    <button id="screen-copy" class="key" type="button" data-i18n="copyFromDevice" hidden>Copy from device</button>
     <button class="key" type="button" data-hid="41">Esc</button>
     <button class="key" type="button" data-hid="43">Tab</button>
     <button class="key" type="button" data-hid="42" aria-label="Backspace" data-i18n-aria="keyBackspace">&#9003;</button>
@@ -389,6 +417,20 @@
       <option value="balanced" data-i18n="qualityBalanced">Balanced</option>
       <option value="sharp" data-i18n="qualitySharp">Sharp</option>
     </select>
+  </div>
+  <!-- Paste text and Copy from device (control mode): screen.js opens it, the device answers on the stream. -->
+  <div id="screen-text" class="screen-text" role="dialog" aria-labelledby="screen-text-title" hidden>
+    <div class="screen-text-head">
+      <h3 id="screen-text-title" class="grow"></h3>
+      <button id="screen-text-close" class="key" type="button" aria-label="Close" data-i18n-aria="close"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <textarea id="screen-text-field" class="screen-text-field" rows="5" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Text for the device" data-i18n-aria="textField"></textarea>
+    <p id="screen-text-note" class="screen-text-note" role="status"></p>
+    <div class="screen-text-foot">
+      <span id="screen-text-count" class="screen-text-count grow"></span>
+      <button id="screen-text-send" class="btn primary" type="button"><span data-i18n="sendText">Send</span></button>
+      <button id="screen-text-copy" class="btn primary" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span data-i18n="copy">Copy</span></button>
+    </div>
   </div>
   <input id="screen-type" class="screen-type" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Type on the device" data-i18n-aria="typeOn">
 </section>

@@ -73,9 +73,12 @@ const DANGER = {
   ],
   pending: [["delete", "reject", "i-ban"]],
 };
-// Rare and lasting: behind More in the Power tab, Delete last.
+// Rare and lasting: behind More in the Power tab, Delete last. Rename and Group open a field
+// in the page (EDIT); they change only what the bot shows.
 const MORE = {
   authorized: [
+    ["rename", "opRename", "i-edit"],
+    ["group", "opGroup", "i-folder"],
     ["rotatekey", "opRotatekey", "i-key"],
     ["delete", "opDelete", "i-trash"],
   ],
@@ -86,6 +89,8 @@ const WARN = {
   // Delete removes the device from the bot; it pairs again only with a new code or QR join.
   delete: (d) => t(d.s === "pending" ? "warnReject" : "warnDelete", { name: d.a }),
   restart: (d) => t("warnRestart", { name: d.a }),
+  // A ready action runs a program on the device: one question, as for a restart.
+  runaction: (d, x) => t("warnAction", { name: d.a, action: x.act }),
   shutdown: (d) => t("warnShutdown", { name: d.a }),
   rotatekey: (d) => t("warnRotatekey", { name: d.a }),
   update: (d) => t("warnUpdate", { name: d.a, v: d.u }),
@@ -117,7 +122,7 @@ function stateText(d) {
   return p ? p.text : d.s === "authorized" ? t("unknown") : String(d.s);
 }
 const OS = { windows: ["Windows", "i-windows"], linux: ["Linux", "i-linux"], macos: ["macOS", "i-apple"] };
-const OP_NAME = { status: "opStatus", uptime: "opUptime", netdiag: "opNetdiag", publicip: "opPublicip", restart: "opRestart", shutdown: "opShutdown", rotatekey: "opRotatekey", update: "opUpdate", desktop: "opDesktop", "desktop stop": "opDesktopStop", file: "opFile", files: "opFiles", getfile: "opGetFile", filegrant: "opFileGrant", sendfile: "opSendFile" };
+const OP_NAME = { actions: "opActions", action: "opAction", status: "opStatus", uptime: "opUptime", netdiag: "opNetdiag", publicip: "opPublicip", restart: "opRestart", shutdown: "opShutdown", rotatekey: "opRotatekey", update: "opUpdate", desktop: "opDesktop", "desktop stop": "opDesktopStop", file: "opFile", files: "opFiles", getfile: "opGetFile", filegrant: "opFileGrant", sendfile: "opSendFile", screenshot: "opScreenshot", wake: "opWake" };
 const RESULT = { ok: "resultOk", failed: "resultFailed", rejected: "resultRejected", unreachable: "resultUnreachable", uncertain: "resultUncertain", executing: "resultExecuting" };
 const opText = (op) => (OP_NAME[op] ? t(OP_NAME[op]) : String(op));
 const resultText = (r) => (RESULT[r] ? t(RESULT[r]) : String(r));
@@ -243,11 +248,20 @@ function render() {
   // The last waiting device was approved or rejected: the whole list again.
   if (!waiting) filter = "all";
   renderPending(waiting);
-  // Pending devices first: they wait for the owner.
+  // With group labels (`g`): the devices under their label, A to Z, those without one last.
+  // Pending devices first in each part: they wait for the owner.
   const shown = all
     .filter((d) => filter === "all" || d.s === filter)
-    .sort((a, b) => (b.s === "pending") - (a.s === "pending"));
-  for (const d of shown) list.append(card(d));
+    .sort((a, b) => groupOrder(a, b) || (b.s === "pending") - (a.s === "pending"));
+  const grouped = shown.some((d) => groupOf(d));
+  let head = null;
+  for (const d of shown) {
+    if (grouped && groupOf(d).toLowerCase() !== head) {
+      head = groupOf(d).toLowerCase();
+      list.append(el("li", "list-group", groupOf(d) || t("noGroup")));
+    }
+    list.append(card(d));
+  }
   $("empty").hidden = all.length > 0;
   renderFresh();
   renderBotUpdate();
@@ -258,6 +272,15 @@ function render() {
     document.body.classList.remove("load-failed");
     $("load-error").hidden = true;
   }
+}
+
+// The group label the bot sent, or "".
+const groupOf = (d) => (typeof d.g === "string" ? d.g : "");
+// Labelled groups first, by label; the devices without one last.
+function groupOrder(a, b) {
+  const [x, y] = [groupOf(a).toLowerCase(), groupOf(b).toLowerCase()];
+  if (!x || !y) return (!x) - (!y);
+  return x.localeCompare(y);
 }
 
 // The banner over the list while devices wait for approval.
@@ -344,6 +367,11 @@ function openSheet(d) {
   if (d.l && typeof d.l === "object") {
     fact(facts, t("factLast"), t("factLastText", { op: opText(d.l.op), r: resultText(d.l.r), at: clock(d.l.t) }));
   }
+  // Disk and memory alerts (`/alert`): `ha` is [disk free %, memory in use %], sent only while the
+  // offline alert is on and the health alerts are not turned off.
+  if (d.wt === 1 && Array.isArray(d.ha) && d.ha.length === 2) {
+    fact(facts, t("factHealth"), t("factHealthText", { d: Number(d.ha[0]), m: Number(d.ha[1]) }));
+  }
   const ops = $("sheet-ops");
   ops.replaceChildren();
   if (d.s === "pending") ops.append(button(t("approve"), "op op-primary", "i-check", () => act("approve", d)));
@@ -353,6 +381,11 @@ function openSheet(d) {
   if (live && d.s === "authorized") {
     const on = d.wt === 1;
     ops.append(button(t(on ? "watchOff" : "watchOn"), "op", "i-alert", () => act("watch", d, { on: !on })));
+  }
+  // `sc`: remote desktop is on, so the device can send one picture of its screen to the chat. It
+  // asks the person at the device like a view session; an older agent gets an update note.
+  if (d.s === "authorized" && d.sc === 1) {
+    ops.append(button(t("screenshot"), "op", "i-camera", () => act("screenshot", d)));
   }
   // The bot sends `u` only when a newer release is known (ADR 0024).
   if (d.s === "authorized" && typeof d.u === "string") {
@@ -371,11 +404,14 @@ function openSheet(d) {
   if (live && d.s === "authorized" && d.fg === 1) {
     fileOps.append(button(t("getFile"), "op", "i-download", () => act("filelist", d)));
   }
+  renderFolders(d);
   renderFiles(d);
   renderFileHelp(d);
   // Each card opens with the help closed; it stays as the person leaves it while the card is open.
   $("sheet-fhelp").open = false;
   renderDesk(d);
+  renderWake(d);
+  renderActions(d);
   const danger = $("sheet-danger");
   danger.replaceChildren();
   // Every one of these asks first (WARN). Only Reject and Delete are red.
@@ -384,10 +420,15 @@ function openSheet(d) {
   if (MORE[d.s]) {
     const more = el("details", "more-ops");
     const list = el("div", "more-ops-list");
-    for (const [op, label, ic] of MORE[d.s]) list.append(button(t(label), red(op) ? "btn danger" : "btn neutral", ic, () => act(op, d)));
+    for (const [op, label, ic] of MORE[d.s]) {
+      const cls = red(op) ? "btn danger" : EDIT[op] ? "btn neutral calm" : "btn neutral";
+      list.append(button(t(label), cls, ic, () => (EDIT[op] ? openEdit(op, d) : act(op, d))));
+    }
     more.append(el("summary", "", t("moreOps")), list);
     danger.append(more);
   }
+  renderPlans(d);
+  $("sheet-edit").hidden = true;
   renderTabs(d, fileOps.childElementCount > 0);
   $("scrim").hidden = false;
   $("sheet").hidden = false;
@@ -395,6 +436,53 @@ function openSheet(d) {
   nativeButtons(false);
   if (at("6.1")) tg.BackButton.show();
   $("sheet-close").focus();
+}
+
+// Scheduled commands (`/schedule`), read-only: `pl` holds [number, every day (1) or once (0),
+// clock time, command]; `tz` is the owner's zone, such as UTC+04:00. The chat changes them.
+const PLAN_OP = { restart: "planRestart", shutdown: "planShutdown", update: "planUpdate", status: "planStatus", uptime: "planUptime" };
+function renderPlans(d) {
+  const box = $("sheet-plans");
+  const list = $("sheet-plans-list");
+  list.replaceChildren();
+  const plans = d.s === "authorized" && Array.isArray(d.pl) ? d.pl.filter((p) => Array.isArray(p) && p.length === 4) : [];
+  const tz = snap && typeof snap.tz === "string" ? snap.tz : "UTC";
+  for (const [n, daily, at, op] of plans) {
+    const what = PLAN_OP[op] ? t(PLAN_OP[op]) : String(op);
+    list.append(el("li", "", t(daily === 1 ? "planDaily" : "planOnce", { n: Number(n), at: String(at), tz, op: what })));
+  }
+  box.hidden = plans.length === 0;
+}
+
+// Rename and Group: the field's label, hint, longest text (the bot's limits) and first value.
+const EDIT = {
+  rename: { label: "renameLabel", hint: "renameHint", max: 32, value: (d) => String(d.a) },
+  group: { label: "groupLabel", hint: "groupHint", max: 16, value: (d) => groupOf(d) },
+};
+function openEdit(kind, d) {
+  haptic("tap");
+  const e = EDIT[kind];
+  const form = $("sheet-edit");
+  form.dataset.kind = kind;
+  form.dataset.dev = String(d.id);
+  $("sheet-edit-label").textContent = t(e.label, { name: d.a });
+  $("sheet-edit-hint").textContent = t(e.hint);
+  const input = $("sheet-edit-input");
+  input.maxLength = e.max;
+  input.value = e.value(d);
+  form.hidden = false;
+  input.focus();
+  input.select();
+}
+// Save sends the text as it is; empty clears the name or the group. The bot checks it again.
+function saveEdit(ev) {
+  ev.preventDefault();
+  const form = $("sheet-edit");
+  const kind = form.dataset.kind;
+  if (!EDIT[kind]) return;
+  const text = $("sheet-edit-input").value.trim().slice(0, EDIT[kind].max);
+  form.hidden = true;
+  send(kind, form.dataset.dev, undefined, kind === "rename" ? { name: text } : { label: text });
 }
 
 // An approved device's card: Files, Checks and Power, one at a time. The last tab picked stays
@@ -437,11 +525,15 @@ function renderFiles(d) {
   const list = $("sheet-files-list");
   list.replaceChildren();
   const files = live && d.s === "authorized" && d.fg === 1 && Array.isArray(d.fl) ? d.fl : null;
-  box.dataset.key = JSON.stringify([d.fl || null, d.fb || 0, (snap ? snap.d : []).filter((x) => x.fb === 1).map((x) => x.id)]);
+  box.dataset.key = filesKey(d);
   box.hidden = !files;
+  const where = listingPlace(d);
+  const other = where.f !== "downloads";
+  $("sheet-files-head").textContent = other ? t("filesHeadIn", { folder: folderText(where.f) }) : t("filesHead");
+  renderPages(d, where);
   if (!files) return;
   if (files.length === 0) {
-    list.append(el("li", "file-empty", t("filesEmpty")));
+    list.append(el("li", "file-empty", other ? t("filesEmptyIn", { folder: folderText(where.f) }) : t("filesEmpty")));
     return;
   }
   const others = (snap ? snap.d : []).filter((x) => x.s === "authorized" && x.fb === 1 && String(x.id) !== String(d.id));
@@ -459,6 +551,58 @@ function renderFiles(d) {
     li.append(head, acts.childElementCount ? acts : el("p", "sub", t("fileNeedsUpdate")));
     list.append(li);
   });
+}
+
+// The folders an agent from 1.9.0 lists (`fx`), by their wire names; Downloads first.
+const FOLDERS = ["downloads", "desktop", "documents", "pictures"];
+const FOLDER_TEXT = { downloads: "folderDownloads", desktop: "folderDesktop", documents: "folderDocuments", pictures: "folderPictures" };
+function folderText(f) {
+  return t(FOLDER_TEXT[f] || "folderDownloads");
+}
+
+// `fw`: the folder and page of the listing in `fl`, `{f, p, n}` (n: pages). Without it, the
+// newest files of Downloads, one page.
+function listingPlace(d) {
+  const w = d.fw && typeof d.fw === "object" ? d.fw : {};
+  const f = FOLDERS.includes(w.f) ? w.f : "downloads";
+  const p = Number.isInteger(w.p) && w.p >= 0 ? w.p : 0;
+  const n = Number.isInteger(w.n) && w.n > p ? w.n : p + 1;
+  return { f, p, n };
+}
+
+function filesKey(d) {
+  return JSON.stringify([d.fl || null, d.fw || null, d.fx || 0, d.fb || 0, (snap ? snap.d : []).filter((x) => x.fb === 1).map((x) => x.id)]);
+}
+
+// One button per folder; the listed one is pressed. A tap lists that folder's newest files.
+function renderFolders(d) {
+  const box = $("sheet-folders");
+  box.replaceChildren();
+  box.hidden = !(live && d.s === "authorized" && d.fg === 1 && d.fx === 1);
+  if (box.hidden) return;
+  const shown = Array.isArray(d.fl) ? listingPlace(d).f : null;
+  for (const f of FOLDERS) {
+    const b = button(folderText(f), "fbtn fchip", "i-folder", () => act("filelist", d, { folder: f }));
+    b.dataset.folder = f;
+    b.setAttribute("aria-pressed", String(f === shown));
+    box.append(b);
+  }
+}
+
+// Back and Next under a listing of more than one page.
+function renderPages(d, where) {
+  const box = $("sheet-files-pages");
+  box.replaceChildren();
+  box.hidden = !(Array.isArray(d.fl) && d.fx === 1 && where.n > 1);
+  if (box.hidden) return;
+  const go = (page) => () => act("filelist", d, { folder: where.f, page });
+  const back = button(t("filesBack"), "fbtn", "i-chevron", go(where.p - 1));
+  back.classList.add("back");
+  back.disabled = where.p === 0;
+  const next = button(t("filesNext"), "fbtn", "i-chevron", go(where.p + 1));
+  next.append(next.firstChild);
+  next.disabled = where.p + 1 >= where.n;
+  box.append(back, el("p", "sub", t("filesPage", { p: where.p + 1, n: where.n })), next);
 }
 
 // "How files move": shown with any file button, closed until the person opens it; the rows show
@@ -480,10 +624,47 @@ function refreshSheetFiles() {
   if ($("sheet").hidden || !snap) return;
   const d = snap.d.find((x) => String(x.id) === $("sheet").dataset.dev);
   if (!d) return;
-  const key = JSON.stringify([d.fl || null, d.fb || 0, snap.d.filter((x) => x.fb === 1).map((x) => x.id)]);
-  if ($("sheet-files").dataset.key === key) return;
+  if ($("sheet-files").dataset.key === filesKey(d)) return;
+  renderFolders(d);
   renderFiles(d);
   renderFileHelp(d);
+}
+
+// Ready actions (`/action`): `ac` holds the names of the device's last listing. Each name's
+// button asks first, as Restart does; the bot sends the name only. "Show ready actions" asks the
+// device for its list; it comes in the chat too.
+const ACTION_NAME = /^[a-z0-9-]{1,32}$/;
+function renderActions(d) {
+  const box = $("sheet-actions");
+  box.replaceChildren();
+  box.dataset.key = JSON.stringify(d.ac || null);
+  if (d.s !== "authorized") return;
+  const names = Array.isArray(d.ac) ? d.ac.filter((n) => typeof n === "string" && ACTION_NAME.test(n)) : null;
+  box.append(el("p", "sub", t(names && names.length === 0 ? "actionsNone" : "actionsHead")));
+  const list = el("div", "ops");
+  for (const n of names || []) list.append(button(n, "op", "i-pointer", () => act("runaction", d, { act: n })));
+  list.append(button(t(names ? "actionsAgain" : "actionsShow"), "op", "i-refresh", () => act("actions", d)));
+  box.append(list);
+}
+
+// `wk`: the bot has not heard from the device lately and knows its network card. Wake asks
+// another device in the same network to send the Wake-on-LAN signal; the bot's answer names it.
+function renderWake(d) {
+  const box = $("sheet-wake");
+  box.replaceChildren();
+  box.hidden = !(d.s === "authorized" && d.wk === 1);
+  if (box.hidden) return;
+  const list = el("div", "ops");
+  list.append(button(t("wake"), "op", "i-power", () => act("wake", d)));
+  box.append(el("p", "sub", t("wakeHint")), list);
+}
+
+// An open card gets a new list of actions as soon as the bot has it.
+function refreshSheetActions() {
+  if ($("sheet").hidden || !snap) return;
+  const d = snap.d.find((x) => String(x.id) === $("sheet").dataset.dev);
+  if (!d || $("sheet-actions").dataset.key === JSON.stringify(d.ac || null)) return;
+  renderActions(d);
 }
 
 function sizeText(bytes) {
@@ -828,7 +1009,7 @@ function toast(text, kind) {
 }
 
 // Operations that dial the device. Their result comes later, so the page asks again.
-const DIALS = new Set(["status", "uptime", "netdiag", "publicip", "restart", "shutdown", "rotatekey", "update", "desktop", "desktopstop"]);
+const DIALS = new Set(["status", "uptime", "netdiag", "publicip", "restart", "shutdown", "rotatekey", "update", "desktop", "desktopstop", "runaction"]);
 
 // The action the bot reads: `dev` where the action needs it, `ver` only with update and
 // updatebot, `mode` only with desktop, `fp` only with desktop and viewerrevoke.
@@ -842,6 +1023,11 @@ function action(op, dev, ver, extra) {
   if (extra && Number.isInteger(extra.n)) a.n = extra.n;
   if (extra && extra.to) a.to = extra.to;
   if (extra && typeof extra.on === "boolean") a.on = extra.on;
+  if (extra && typeof extra.name === "string") a.name = extra.name;
+  if (extra && typeof extra.label === "string") a.label = extra.label;
+  if (extra && typeof extra.folder === "string") a.folder = extra.folder;
+  if (extra && Number.isInteger(extra.page)) a.page = extra.page;
+  if (extra && typeof extra.act === "string") a.act = extra.act;
   return JSON.stringify(a);
 }
 
@@ -884,6 +1070,7 @@ async function postAction(wire) {
   else if (snapKey(snap) !== was) {
     render();
     refreshSheetFiles();
+    refreshSheetActions();
   } else renderFresh();
   return j;
 }
@@ -924,6 +1111,14 @@ function watchResult(dev, before, maxTries, op) {
           showTab("files", true);
           refreshSheetFiles();
           $("sheet-files").scrollIntoView({ block: "start" });
+        }
+      }
+      // The list of ready actions came: its buttons open in the card's Power tab.
+      if (d.l.op === "actions" && d.l.r === "ok" && !busy) {
+        if ($("sheet").hidden) openSheet(d);
+        if ($("sheet").dataset.dev === dev) {
+          showTab("power", true);
+          refreshSheetActions();
         }
       }
     } else if (tries >= limit) {
@@ -1072,9 +1267,15 @@ async function sendLive(op, dev, ver, extra) {
     } else if (op === "updatebot" && !j.text) {
       toast(t("botUpdating"), "ok");
     } else if (op === "filelist" && !j.text) {
-      toast(t("filesInChat"), "ok");
+      const f = extra && FOLDERS.includes(extra.folder) ? extra.folder : "downloads";
+      toast(f === "downloads" ? t("filesInChat") : t("filesInChatIn", { folder: folderText(f) }), "ok");
       // The bot waits up to 90 s for the device: watch a little longer, for the listing only.
       watchResult(dev, before, 40, "files");
+    } else if (op === "actions" && !j.text) {
+      toast(t("actionsInChat"), "ok");
+      watchResult(dev, before, 20, "actions");
+    } else if (op === "screenshot" && !j.text) {
+      toast(t("shotInChat"), "ok");
     } else if (DIALS.has(op) && !j.text) {
       const d = snap && snap.d.find((x) => String(x.id) === dev);
       toast(t("sentTo", { name: d ? d.a : t("theDevice") }));
@@ -1164,7 +1365,7 @@ function act(op, d, extra) {
   const warn = WARN[op];
   if (!warn) return go();
   if (op !== "approve") haptic("warning");
-  confirmThen(warn(d), go);
+  confirmThen(warn(d, extra), go);
 }
 
 // Telegram's confirm takes at most 256 characters and throws past that, which left the page
@@ -1447,6 +1648,8 @@ $("botupdate-go").addEventListener("click", () => {
 });
 $("scrim").addEventListener("click", () => closeGuide() || closeSheet());
 $("sheet-close").addEventListener("click", closeSheet);
+$("sheet-edit").addEventListener("submit", saveEdit);
+$("sheet-edit-cancel").addEventListener("click", () => ($("sheet-edit").hidden = true));
 for (const b of document.querySelectorAll("#sheet-tabs .tab")) {
   b.addEventListener("click", () => {
     haptic("tap");
