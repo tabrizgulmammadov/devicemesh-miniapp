@@ -440,6 +440,8 @@ body.loading #empty, body.loading #pending { display: none; }
 .fbtn.fbtn-primary .ic { color: currentColor; }
 /* The folder picker above the list, and Back and Next under it. */
 .folders { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.send-to { margin-top: var(--s2); }
+.send-to .folders { margin-top: var(--s1); }
 .fchip[aria-pressed="true"] { background: var(--dm-accent-strong); color: var(--dm-on-accent); }
 .fchip[aria-pressed="true"] .ic { color: currentColor; }
 .file-pages { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin-top: var(--s2); }
@@ -526,6 +528,10 @@ body.busy .fbtn { opacity: .55; pointer-events: none; }
 .desk-note b { color: var(--dm-text); }
 .desk-none { border-radius: 12px; padding: var(--s3) 14px; background: var(--dm-fill); font-size: 14px; line-height: 1.5; }
 .desk-none ol { margin: var(--s2) 0; padding-left: 20px; }
+.shot-pick {
+  min-height: var(--tap); max-width: 100%; padding: 0 var(--s3); border: 0; border-radius: 12px;
+  background: var(--dm-fill); color: var(--dm-text);
+}
 .vpick { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--dm-text-2); }
 .vpick select, .vlist select {
   flex: 1; min-height: var(--tap); padding: 0 var(--s3); border: 0; border-radius: 12px;
